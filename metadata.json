@@ -1,0 +1,6 @@
+{
+  "name": "Daily Performance Report",
+  "description": "Sistem Pencatatan Aktivitas & Kinerja Harian Digital — Pipeline, Collection, Akuisisi, Template Dinamis & Rekap Laporan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
