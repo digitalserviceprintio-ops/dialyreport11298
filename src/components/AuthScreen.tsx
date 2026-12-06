@@ -27,6 +27,7 @@ import {
   signInWithFirebaseEmail,
   signOutFirebase,
   syncVerifiedUserProfile,
+  verificationSenderEmail,
 } from '../lib/firebase';
 import { validatePasswordStrength } from '../lib/format';
 import type { AuthUser } from '../types';
@@ -78,6 +79,46 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ hasRegisteredUsers, onAu
     }, 1000);
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
+
+  useEffect(() => {
+    if (mode !== 'verify_email') return;
+
+    const tryAutoComplete = async () => {
+      if (exchangeInFlightRef.current) return;
+      try {
+        const refreshed = await refreshCurrentFirebaseUser();
+        if (refreshed.emailVerified && refreshed.idToken && refreshed.user) {
+          await completeVerifiedSession({
+            uid: refreshed.user.uid,
+            email: refreshed.user.email || pendingEmail,
+            displayName: refreshed.user.displayName || pendingMetaRef.current.name,
+            usernameHint: pendingMetaRef.current.username,
+            idToken: refreshed.idToken,
+          });
+        }
+      } catch {
+        // Silent background check; user can still click manual verify button
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void tryAutoComplete();
+      }
+    };
+
+    window.addEventListener('focus', tryAutoComplete);
+    document.addEventListener('visibilitychange', onVisibility);
+    const poll = window.setInterval(() => {
+      void tryAutoComplete();
+    }, 5000);
+
+    return () => {
+      window.removeEventListener('focus', tryAutoComplete);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(poll);
+    };
+  }, [mode, pendingEmail]);
 
   const completeVerifiedSession = async (params: {
     uid: string;
@@ -200,20 +241,46 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ hasRegisteredUsers, onAu
           name: name.trim(),
           username: username.trim(),
         };
-        const fbUser = await registerWithEmailVerification({
+        const { user: fbUser, delivery } = await registerWithEmailVerification({
           name,
           email,
           password,
         });
+        if (delivery === 'already_verified') {
+          const idToken = await fbUser.getIdToken(true);
+          await completeVerifiedSession({
+            uid: fbUser.uid,
+            email: fbUser.email || email.trim().toLowerCase(),
+            displayName: fbUser.displayName || name.trim(),
+            usernameHint: username.trim(),
+            idToken,
+          });
+          return;
+        }
         setPendingEmail(fbUser.email || email.trim().toLowerCase());
         setResendCooldown(60);
-        setInfoMsg('Link verifikasi telah dikirim ke email Anda. Silakan cek kotak masuk atau folder Spam.');
+        setInfoMsg(
+          delivery === 'rate_limited'
+            ? `Email verifikasi sebelumnya sudah dikirim dari ${verificationSenderEmail}. Silakan cek kotak masuk, folder Spam, atau Promosi.`
+            : `Link verifikasi telah dikirim dari ${verificationSenderEmail}. Silakan cek kotak masuk atau folder Spam.`
+        );
         setMode('verify_email');
       } else if (mode === 'login') {
         const fbUser = await signInWithFirebaseEmail(loginEmail, password);
         if (!fbUser.emailVerified) {
+          let delivery: 'sent' | 'rate_limited' = 'rate_limited';
+          try {
+            delivery = await resendVerificationEmail();
+          } catch {
+            delivery = 'rate_limited';
+          }
           setPendingEmail(fbUser.email || loginEmail.trim().toLowerCase());
-          setInfoMsg('Akun Anda belum terverifikasi. Klik link verifikasi di email Anda atau kirim ulang link.');
+          setResendCooldown(60);
+          setInfoMsg(
+            delivery === 'sent'
+              ? `Akun belum terverifikasi. Link verifikasi baru baru saja dikirim ke email Anda dari ${verificationSenderEmail}.`
+              : `Akun Anda belum terverifikasi. Silakan klik link verifikasi dari ${verificationSenderEmail} di kotak masuk atau folder Spam.`
+          );
           setMode('verify_email');
           return;
         }
@@ -274,9 +341,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ hasRegisteredUsers, onAu
     setInfoMsg(null);
     setLoading(true);
     try {
-      await resendVerificationEmail();
+      const delivery = await resendVerificationEmail();
       setResendCooldown(60);
-      setInfoMsg(`Link verifikasi baru telah dikirim ke ${pendingEmail}.`);
+      setInfoMsg(
+        delivery === 'rate_limited'
+          ? `Permintaan kirim ulang dibatasi sementara oleh server email. Cek email terbaru dari ${verificationSenderEmail} di kotak masuk/Spam, atau tunggu 1-2 menit.`
+          : `Link verifikasi baru telah dikirim ke ${pendingEmail} dari ${verificationSenderEmail}.`
+      );
     } catch (err) {
       const mapped = mapFirebaseAuthError(err);
       setError(mapped.message);
@@ -410,9 +481,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ hasRegisteredUsers, onAu
                 </div>
               </div>
 
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Silakan buka email Anda, klik tautan verifikasi yang dikirimkan oleh sistem, lalu tekan tombol di bawah untuk memverifikasi status akun dan masuk ke aplikasi. Periksa folder Spam jika belum muncul dalam 1 menit.
-              </p>
+              <div className="text-xs text-slate-600 leading-relaxed space-y-1.5">
+                <p>
+                  Silakan buka email Anda dan cari pesan dari{' '}
+                  <strong className="font-mono text-[#0A2259]">{verificationSenderEmail}</strong>, lalu klik tautan verifikasi di dalamnya.
+                </p>
+                <p className="text-slate-500">
+                  Jika tidak terlihat di Kotak Masuk dalam 1 menit, periksa folder <strong>Spam</strong>, <strong>Promosi</strong>, atau <strong>Semua Email</strong>. Setelah tautan diklik, halaman ini akan otomatis melanjutkan atau tekan tombol di bawah.
+                </p>
+              </div>
 
               <div className="space-y-2.5 pt-1">
                 <button

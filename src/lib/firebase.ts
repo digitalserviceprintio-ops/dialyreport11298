@@ -23,7 +23,9 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+auth.languageCode = 'id';
 export const firebaseProjectId = firebaseConfig.projectId;
+export const verificationSenderEmail = `noreply@${firebaseConfig.projectId}.firebaseapp.com`;
 
 export enum OperationType {
   CREATE = 'create',
@@ -99,7 +101,7 @@ export function mapFirebaseAuthError(err: unknown): { code: string; message: str
     case 'auth/email-already-in-use':
       return {
         code,
-        message: 'Email sudah terdaftar. Silakan masuk atau periksa email untuk verifikasi.',
+        message: 'Email sudah terdaftar. Silakan masuk dengan kata sandi Anda untuk melanjutkan atau mengirim ulang link verifikasi.',
       };
     case 'auth/invalid-email':
       return { code, message: 'Format alamat email tidak valid.' };
@@ -116,7 +118,7 @@ export function mapFirebaseAuthError(err: unknown): { code: string; message: str
     case 'auth/too-many-requests':
       return {
         code,
-        message: 'Terlalu banyak percobaan. Silakan tunggu beberapa menit sebelum mencoba lagi.',
+        message: 'Terlalu banyak permintaan pengiriman email dalam waktu singkat. Tunggu 1-2 menit lalu coba lagi, dan cek folder Spam.',
       };
     case 'auth/network-request-failed':
       return {
@@ -137,23 +139,72 @@ export function mapFirebaseAuthError(err: unknown): { code: string; message: str
   }
 }
 
+async function sendVerificationSafely(user: FirebaseUser): Promise<'sent' | 'rate_limited'> {
+  try {
+    await sendEmailVerification(user, {
+      url: `${window.location.origin}/?verified=1`,
+      handleCodeInApp: false,
+    });
+    return 'sent';
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+
+    if (code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri') {
+      try {
+        await sendEmailVerification(user);
+        return 'sent';
+      } catch (fallbackErr) {
+        const fbCode =
+          typeof fallbackErr === 'object' && fallbackErr !== null && 'code' in fallbackErr
+            ? String((fallbackErr as { code?: unknown }).code || '')
+            : '';
+        if (fbCode === 'auth/too-many-requests') return 'rate_limited';
+        throw fallbackErr;
+      }
+    }
+
+    if (code === 'auth/too-many-requests') {
+      return 'rate_limited';
+    }
+    throw err;
+  }
+}
+
 export async function registerWithEmailVerification(params: {
   name: string;
   email: string;
   password: string;
-}): Promise<FirebaseUser> {
+}): Promise<{ user: FirebaseUser; delivery: 'sent' | 'rate_limited' | 'already_verified' }> {
   const cleanName = params.name.trim().slice(0, 120);
   const cleanEmail = params.email.trim().toLowerCase();
 
-  const credential = await createUserWithEmailAndPassword(auth, cleanEmail, params.password);
-  if (cleanName) {
-    await updateProfile(credential.user, { displayName: cleanName });
+  try {
+    const credential = await createUserWithEmailAndPassword(auth, cleanEmail, params.password);
+    if (cleanName) {
+      await updateProfile(credential.user, { displayName: cleanName });
+    }
+    const delivery = await sendVerificationSafely(credential.user);
+    return { user: credential.user, delivery };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+
+    if (code === 'auth/email-already-in-use') {
+      const signInCred = await signInWithEmailAndPassword(auth, cleanEmail, params.password);
+      await signInCred.user.reload();
+      if (signInCred.user.emailVerified) {
+        return { user: signInCred.user, delivery: 'already_verified' };
+      }
+      const delivery = await sendVerificationSafely(signInCred.user);
+      return { user: signInCred.user, delivery };
+    }
+    throw err;
   }
-  await sendEmailVerification(credential.user, {
-    url: `${window.location.origin}/?verified=1`,
-    handleCodeInApp: false,
-  });
-  return credential.user;
 }
 
 export async function signInWithFirebaseEmail(email: string, password: string): Promise<FirebaseUser> {
@@ -163,14 +214,13 @@ export async function signInWithFirebaseEmail(email: string, password: string): 
   return credential.user;
 }
 
-export async function resendVerificationEmail(): Promise<void> {
+export async function resendVerificationEmail(): Promise<'sent' | 'rate_limited'> {
+  await auth.authStateReady();
   if (!auth.currentUser) {
     throw new Error('Silakan masuk terlebih dahulu dengan email dan kata sandi Anda untuk mengirim ulang verifikasi.');
   }
-  await sendEmailVerification(auth.currentUser, {
-    url: `${window.location.origin}/?verified=1`,
-    handleCodeInApp: false,
-  });
+  await auth.currentUser.reload();
+  return sendVerificationSafely(auth.currentUser);
 }
 
 export async function refreshCurrentFirebaseUser(): Promise<{
@@ -178,6 +228,7 @@ export async function refreshCurrentFirebaseUser(): Promise<{
   emailVerified: boolean;
   idToken: string | null;
 }> {
+  await auth.authStateReady();
   if (!auth.currentUser) {
     return { user: null, emailVerified: false, idToken: null };
   }
@@ -188,6 +239,7 @@ export async function refreshCurrentFirebaseUser(): Promise<{
 }
 
 export async function handleEmailVerificationActionIfPresent(): Promise<boolean> {
+  await auth.authStateReady();
   const params = new URLSearchParams(window.location.search);
   const mode = params.get('mode');
   const oobCode = params.get('oobCode');
@@ -204,6 +256,9 @@ export async function handleEmailVerificationActionIfPresent(): Promise<boolean>
     }
   }
   if (params.get('verified') === '1') {
+    if (auth.currentUser) {
+      await auth.currentUser.reload();
+    }
     window.history.replaceState({}, document.title, window.location.pathname);
     return true;
   }
