@@ -131,6 +131,13 @@ export function mapFirebaseAuthError(err: unknown): { code: string; message: str
         message:
           'Penyedia login Email/Password belum diaktifkan di Firebase Console. Aktifkan di menu Authentication -> Sign-in method -> Email/Password.',
       };
+    case 'auth/unauthorized-continue-uri':
+    case 'auth/invalid-continue-uri':
+      return {
+        code,
+        message:
+          'Domain redirect belum terdaftar di Firebase Console. Mengirim ulang link verifikasi standar tanpa domain pengalihan.',
+      };
     default:
       return {
         code,
@@ -141,30 +148,13 @@ export function mapFirebaseAuthError(err: unknown): { code: string; message: str
 
 async function sendVerificationSafely(user: FirebaseUser): Promise<'sent' | 'rate_limited'> {
   try {
-    await sendEmailVerification(user, {
-      url: `${window.location.origin}/?verified=1`,
-      handleCodeInApp: false,
-    });
+    await sendEmailVerification(user);
     return 'sent';
   } catch (err) {
     const code =
       typeof err === 'object' && err !== null && 'code' in err
         ? String((err as { code?: unknown }).code || '')
         : '';
-
-    if (code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri') {
-      try {
-        await sendEmailVerification(user);
-        return 'sent';
-      } catch (fallbackErr) {
-        const fbCode =
-          typeof fallbackErr === 'object' && fallbackErr !== null && 'code' in fallbackErr
-            ? String((fallbackErr as { code?: unknown }).code || '')
-            : '';
-        if (fbCode === 'auth/too-many-requests') return 'rate_limited';
-        throw fallbackErr;
-      }
-    }
 
     if (code === 'auth/too-many-requests') {
       return 'rate_limited';
