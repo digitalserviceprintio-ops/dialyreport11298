@@ -60,10 +60,11 @@ export function validatePasswordStrength(password: string): string | null {
   const symbols = (password.match(/[^A-Za-z0-9\s]/g) || []).length;
 
   const missing: string[] = [];
-  if (upper < 3) missing.push('minimal 3 huruf besar (A-Z)');
-  if (lower < 3) missing.push('minimal 3 huruf kecil (a-z)');
-  if (digits < 3) missing.push('minimal 3 angka (0-9)');
-  if (symbols < 3) missing.push('minimal 3 simbol (!@#$...)');
+  if (upper < 1) missing.push('huruf besar (A-Z)');
+  if (lower < 1) missing.push('huruf kecil (a-z)');
+  if (digits < 1) missing.push('angka (0-9)');
+  if (symbols < 1) missing.push('simbol (!@#$...)');
+  if (password.length < 6) missing.push('minimal 6 karakter');
 
   if (missing.length > 0) {
     return `Kata sandi harus mengandung ${missing.join(', ')}.`;

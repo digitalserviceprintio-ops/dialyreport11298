@@ -103,6 +103,7 @@ export interface PasswordStrengthResult {
   hasMinLowercase: boolean;
   hasMinDigits: boolean;
   hasMinSymbols: boolean;
+  hasMinLength: boolean;
   errorMessage: string | null;
 }
 
@@ -112,17 +113,19 @@ export function validatePasswordStrength(password: string): PasswordStrengthResu
   const digitCount = (password.match(/[0-9]/g) || []).length;
   const symbolCount = (password.match(/[^A-Za-z0-9\s]/g) || []).length;
 
-  const hasMinUppercase = uppercaseCount >= 3;
-  const hasMinLowercase = lowercaseCount >= 3;
-  const hasMinDigits = digitCount >= 3;
-  const hasMinSymbols = symbolCount >= 3;
+  const hasMinUppercase = uppercaseCount >= 1;
+  const hasMinLowercase = lowercaseCount >= 1;
+  const hasMinDigits = digitCount >= 1;
+  const hasMinSymbols = symbolCount >= 1;
+  const hasMinLength = password.length >= 6;
 
-  const valid = hasMinUppercase && hasMinLowercase && hasMinDigits && hasMinSymbols;
+  const valid = hasMinUppercase && hasMinLowercase && hasMinDigits && hasMinSymbols && hasMinLength;
   const missing: string[] = [];
-  if (!hasMinUppercase) missing.push('minimal 3 huruf besar (A-Z)');
-  if (!hasMinLowercase) missing.push('minimal 3 huruf kecil (a-z)');
-  if (!hasMinDigits) missing.push('minimal 3 angka (0-9)');
-  if (!hasMinSymbols) missing.push('minimal 3 simbol (!@#$...)');
+  if (!hasMinUppercase) missing.push('huruf besar (A-Z)');
+  if (!hasMinLowercase) missing.push('huruf kecil (a-z)');
+  if (!hasMinDigits) missing.push('angka (0-9)');
+  if (!hasMinSymbols) missing.push('simbol (!@#$...)');
+  if (!hasMinLength) missing.push('minimal 6 karakter');
 
   return {
     valid,
@@ -134,6 +137,7 @@ export function validatePasswordStrength(password: string): PasswordStrengthResu
     hasMinLowercase,
     hasMinDigits,
     hasMinSymbols,
+    hasMinLength,
     errorMessage: valid ? null : `Kata sandi harus mengandung ${missing.join(', ')}.`,
   };
 }

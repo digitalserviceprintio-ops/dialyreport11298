@@ -107,7 +107,7 @@ export function mapFirebaseAuthError(err: unknown): { code: string; message: str
       return {
         code,
         message:
-          'Kata sandi terlalu lemah. Gunakan minimal 3 huruf besar, 3 huruf kecil, 3 angka, dan 3 simbol.',
+          'Kata sandi terlalu lemah. Gunakan minimal 6 karakter yang terdiri dari huruf besar, huruf kecil, angka, dan simbol.',
       };
     case 'auth/invalid-credential':
     case 'auth/user-not-found':

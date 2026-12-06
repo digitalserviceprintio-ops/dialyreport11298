@@ -546,19 +546,23 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ hasRegisteredUsers, onAu
                       {[
                         {
                           ok: passwordCheck.hasMinUppercase,
-                          label: `Min. 3 huruf besar (${Math.min(passwordCheck.uppercaseCount, 3)}/3)`,
+                          label: 'Huruf besar (A-Z)',
                         },
                         {
                           ok: passwordCheck.hasMinLowercase,
-                          label: `Min. 3 huruf kecil (${Math.min(passwordCheck.lowercaseCount, 3)}/3)`,
+                          label: 'Huruf kecil (a-z)',
                         },
                         {
                           ok: passwordCheck.hasMinDigits,
-                          label: `Min. 3 angka (${Math.min(passwordCheck.digitCount, 3)}/3)`,
+                          label: 'Angka (0-9)',
                         },
                         {
                           ok: passwordCheck.hasMinSymbols,
-                          label: `Min. 3 simbol (${Math.min(passwordCheck.symbolCount, 3)}/3)`,
+                          label: 'Simbol (!@#$...)',
+                        },
+                        {
+                          ok: passwordCheck.hasMinLength,
+                          label: 'Minimal 6 karakter',
                         },
                       ].map((rule) => (
                         <div
@@ -568,7 +572,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ hasRegisteredUsers, onAu
                           }`}
                         >
                           <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${rule.ok ? 'text-emerald-600' : 'text-slate-300'}`} />
-                          <span className="tabular-nums">{rule.label}</span>
+                          <span>{rule.label}</span>
                         </div>
                       ))}
                     </div>

@@ -255,7 +255,7 @@ export const UsersManagementView: React.FC<{
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Sandi (min. 3 besar, kecil, angka, simbol)"
+            placeholder="Sandi (huruf besar, kecil, angka, simbol)"
             className="rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm min-h-[44px]"
           />
           <select
@@ -363,7 +363,7 @@ export const UsersManagementView: React.FC<{
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Min. 3 huruf besar, kecil, angka & simbol"
+              placeholder="Huruf besar, kecil, angka & simbol (min. 6)"
               className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm min-h-[44px]"
             />
             <div className="flex justify-end gap-2">
